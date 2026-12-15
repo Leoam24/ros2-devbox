@@ -1,0 +1,12 @@
+# Auto-generated devbox runtime files
+.devbox/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# macOS / Editor files
+.DS_Store
+*.swp
+*.swo
+*~

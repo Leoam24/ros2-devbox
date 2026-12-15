@@ -1,0 +1,12 @@
+.git
+.github
+.gitignore
+.devcontainer
+.devbox
+src
+tests
+README.md
+LICENSE
+__pycache__
+*.pyc
+.DS_Store

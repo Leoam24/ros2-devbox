@@ -1,0 +1,27 @@
+{
+  "name": "ros2-devbox (ROS 2 Jazzy)",
+  "dockerComposeFile": "../docker-compose.yml",
+  "service": "ros2",
+  "workspaceFolder": "/home/dev/colcon_ws",
+  "remoteUser": "dev",
+  "shutdownAction": "stopCompose",
+  "containerEnv": {
+    "ROS_DISTRO": "jazzy",
+    "RMW_IMPLEMENTATION": "rmw_cyclonedds_cpp",
+    "CYCLONEDDS_URI": "file:///etc/ros/cyclonedds.xml"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-iot.vscode-ros",
+        "ms-vscode.cpptools",
+        "ms-python.python",
+        "twxs.cmake",
+        "redhat.vscode-yaml"
+      ],
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  }
+}

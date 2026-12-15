@@ -1,0 +1,31 @@
+services:
+  ros2:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        USER_UID: ${USER_UID:-1000}
+        USER_GID: ${USER_GID:-1000}
+    image: ros2-devbox:jazzy
+    container_name: ros2-devbox
+    stdin_open: true
+    tty: true
+    environment:
+      - HOST_UID=${HOST_UID:-1000}
+      - HOST_GID=${HOST_GID:-1000}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml
+      - DISPLAY=${DISPLAY:-}
+      - QT_X11_NO_MITSHM=1
+    volumes:
+      - ./src:/home/dev/colcon_ws/src
+      - ./config/cyclonedds.xml:/etc/ros/cyclonedds.xml:ro
+      - ./config/tmux.conf:/home/dev/.tmux.conf:ro
+      - colcon_build:/home/dev/colcon_ws/build
+      - colcon_install:/home/dev/colcon_ws/install
+      - colcon_log:/home/dev/colcon_ws/log
+
+volumes:
+  colcon_build:
+  colcon_install:
+  colcon_log:
