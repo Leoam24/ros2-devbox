@@ -1,6 +1,10 @@
 # Auto-generated devbox runtime files
 .devbox/
 
+# Cloned ROS 2 project repositories inside src/
+src/*
+!src/.gitkeep
+
 # Python cache
 __pycache__/
 *.py[cod]
