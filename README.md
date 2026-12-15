@@ -54,6 +54,8 @@ cd ros2-devbox
 | `./devbox.py clean [-y]` | Supprime les volumes `build/`, `install/` et `log/` pour repartir sur une compilation propre (ne touche jamais à `./src`). |
 | `./devbox.py down` | Arrête proprement le conteneur tout en conservant le cache de compilation dans les volumes Docker. |
 
+**Fin de session :** dans `./devbox.py shell`, faites **`Ctrl+b` puis `d`** pour détacher `tmux` (ou `Ctrl+b` puis `:kill-session` pour la fermer), puis **`./devbox.py down`** sur votre hôte pour stopper le conteneur.
+
 ---
 
 ## Support multi-OS & rendu graphique (Gazebo / RViz2)
@@ -85,6 +87,8 @@ Ce dépôt inclut [.devcontainer/devcontainer.json](.devcontainer/devcontainer.j
 1. Ouvrez le dossier `ros2-devbox` dans VS Code ou Cursor.
 2. Lancez **Dev Containers: Reopen in Container**.
 3. Travaillez directement dans `/home/dev/colcon_ws` en tant que `dev` avec les extensions ROS 2, C++, Python, CMake et YAML préconfigurées.
+
+> **Astuce (`--vnc` / GUI)** : comme `Reopen in Container` lit uniquement `docker-compose.yml` sans `.devbox/compose.override.yml`, lancez d'abord `./devbox.py up --vnc` dans votre terminal puis utilisez **Dev Containers: Attach to Running Container...** → `ros2-devbox` pour conserver noVNC/X11 actif.
 
 ---
 
