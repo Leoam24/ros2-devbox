@@ -20,6 +20,7 @@ SERVICE_NAME = "ros2"
 CONTAINER_NAME = "ros2-devbox"
 TMUX_SESSION = "ros2-devbox"
 WORKSPACE_DIR = "/home/dev/colcon_ws"
+DEFAULT_IMAGE = "ghcr.io/leoam24/ros2-devbox:jazzy"
 
 
 def detect_host_os() -> str:
@@ -325,14 +326,54 @@ def run_checked(cmd: list[str], env: dict[str, str] | None = None) -> int:
     return proc.returncode
 
 
-def cmd_up(build: bool = False, enable_gui: bool = True) -> int:
-    """Build (if needed) and start the devbox container in the background."""
+def target_image() -> str:
+    """Return the configured Docker image tag."""
+    return os.environ.get("DEVBOX_IMAGE", DEFAULT_IMAGE)
+
+
+def has_local_image(image: str) -> bool:
+    """Return True if the Docker image already exists locally."""
+    docker_bin = shutil.which("docker")
+    if not docker_bin:
+        return False
+    res = subprocess.run(
+        [docker_bin, "image", "inspect", image],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return res.returncode == 0
+
+
+def try_pull_image(image: str) -> bool:
+    """Attempt to pull the pre-built multi-arch image from registry."""
+    docker_bin = shutil.which("docker")
+    if not docker_bin:
+        return False
+    res = subprocess.run([docker_bin, "pull", image], check=False)
+    return res.returncode == 0
+
+
+def cmd_up(build: bool = False, enable_gui: bool = True, pull: bool = False) -> int:
+    """Pull/build (if needed) and start the devbox container in the background."""
     host_os = detect_host_os()
     if not ensure_docker_daemon(host_os):
         return 1
     (PROJECT_ROOT / "src").mkdir(parents=True, exist_ok=True)
     override_path = write_override_file(host_os=host_os, enable_gui=enable_gui)
     print(f"[devbox] Detected host OS: {host_os} (GUI={'on' if enable_gui else 'off'})")
+
+    image = target_image()
+    if pull:
+        print(f"[devbox] Pulling multi-arch image {image}...")
+        if not try_pull_image(image) and not has_local_image(image):
+            print("[devbox] Pull failed; falling back to local build (--build)...")
+            build = True
+    elif not build and not has_local_image(image):
+        print(f"[devbox] Local image not found. Pulling {image}...")
+        if not try_pull_image(image):
+            print("[devbox] Pre-built image unavailable; falling back to local build (--build)...")
+            build = True
 
     cmd = compose_base_cmd(override_path) + ["up", "-d"]
     if build:
@@ -441,8 +482,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    p_up = subparsers.add_parser("up", help="Build (if needed) and start the container.")
-    p_up.add_argument("--build", action="store_true", help="Force rebuild of the Docker image.")
+    p_up = subparsers.add_parser("up", help="Pull/build (if needed) and start the container.")
+    p_up.add_argument("--build", action="store_true", help="Force local rebuild of the Docker image.")
+    p_up.add_argument("--pull", action="store_true", help="Pull the latest pre-built multi-arch image.")
     p_up.add_argument("--no-gui", action="store_true", help="Disable GUI forwarding setup.")
 
     p_shell = subparsers.add_parser("shell", help="Open an interactive tmux session in the container.")
@@ -478,7 +520,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"unrecognized arguments: {' '.join(unknown)}")
 
     if args.command == "up":
-        return cmd_up(build=args.build, enable_gui=not args.no_gui)
+        return cmd_up(build=args.build, enable_gui=not args.no_gui, pull=args.pull)
     if args.command == "shell":
         return cmd_shell(no_tmux=args.no_tmux, enable_gui=not args.no_gui)
     if args.command == "build":

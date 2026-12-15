@@ -1,19 +1,23 @@
 # syntax=docker/dockerfile:1
-FROM osrf/ros:jazzy-desktop-full
+# Multi-arch base (supports native linux/amd64 and linux/arm64)
+FROM ros:jazzy-ros-base
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG USERNAME=dev
 ARG USER_UID=1000
 ARG USER_GID=1000
 
-# Install ROS 2 Jazzy robotics stack, Gazebo Harmonic bridge, MoveIt 2, CycloneDDS, and CLI tools
+# Install ROS 2 Jazzy desktop-full, MoveIt 2, ros2_control, Gazebo Harmonic bridge,
+# CycloneDDS, ccache, and CLI tools
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-jazzy-desktop-full \
     ros-jazzy-moveit \
     ros-jazzy-ros2-control \
     ros-jazzy-ros2-controllers \
     ros-jazzy-gz-ros2-control \
     ros-jazzy-ros-gz \
     ros-jazzy-rmw-cyclonedds-cpp \
+    ccache \
     tmux \
     vim \
     git \
@@ -42,19 +46,25 @@ RUN existing_group="$(getent group "${USER_GID}" | cut -d: -f1 || true)" \
     && echo "${USERNAME} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${USERNAME}" \
     && chmod 0440 "/etc/sudoers.d/${USERNAME}"
 
-# Prepare workspace directories
+# Prepare workspace, ccache, and colcon defaults (compile_commands.json + symlink-install)
 RUN mkdir -p /home/${USERNAME}/colcon_ws/src \
              /home/${USERNAME}/colcon_ws/build \
              /home/${USERNAME}/colcon_ws/install \
              /home/${USERNAME}/colcon_ws/log \
+             /home/${USERNAME}/.ccache \
+             /home/${USERNAME}/.colcon \
              /etc/ros \
+    && printf "build:\n  symlink-install: true\n  cmake-args:\n    - -DCMAKE_EXPORT_COMPILE_COMMANDS=ON\n" \
+        > /home/${USERNAME}/.colcon/defaults.yaml \
     && chown -R ${USER_UID}:${USER_GID} /home/${USERNAME}
 
-# Default ROS 2 & DDS environment
+# Default ROS 2, DDS, and ccache environment
 ENV ROS_DISTRO=jazzy \
     RMW_IMPLEMENTATION=rmw_cyclonedds_cpp \
     CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml \
     COLCON_WS=/home/${USERNAME}/colcon_ws \
+    CCACHE_DIR=/home/${USERNAME}/.ccache \
+    PATH="/usr/lib/ccache:${PATH}" \
     TERM=xterm-256color
 
 COPY config/cyclonedds.xml /etc/ros/cyclonedds.xml

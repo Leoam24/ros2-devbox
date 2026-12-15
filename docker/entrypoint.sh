@@ -26,11 +26,11 @@ if [ "$(id -u)" -eq 0 ]; then
         usermod -u "${TARGET_UID}" "${USERNAME}"
     fi
 
-    # Ensure home and native Docker build/install/log volumes are writable by 'dev'
+    # Ensure home and native Docker build/install/log/ccache volumes are writable by 'dev'
     # Avoid recursive chown on ./src bind mount to keep macOS/Windows startup fast
-    mkdir -p "${WS_DIR}/src" "${WS_DIR}/build" "${WS_DIR}/install" "${WS_DIR}/log"
+    mkdir -p "${WS_DIR}/src" "${WS_DIR}/build" "${WS_DIR}/install" "${WS_DIR}/log" "${USER_HOME}/.ccache"
     chown "${TARGET_UID}:${TARGET_GID}" "${USER_HOME}" "${WS_DIR}" "${WS_DIR}/src"
-    chown -R "${TARGET_UID}:${TARGET_GID}" "${WS_DIR}/build" "${WS_DIR}/install" "${WS_DIR}/log"
+    chown -R "${TARGET_UID}:${TARGET_GID}" "${WS_DIR}/build" "${WS_DIR}/install" "${WS_DIR}/log" "${USER_HOME}/.ccache"
     if [ -f "${USER_HOME}/.bashrc" ]; then
         chown "${TARGET_UID}:${TARGET_GID}" "${USER_HOME}/.bashrc"
     fi

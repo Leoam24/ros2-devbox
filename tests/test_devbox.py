@@ -78,7 +78,11 @@ class TestDevbox(unittest.TestCase):
             mock.patch.object(devbox, "cmd_down", return_value=0) as m_down,
         ):
             self.assertEqual(devbox.main(["up", "--build"]), 0)
-            m_up.assert_called_once_with(build=True, enable_gui=True)
+            m_up.assert_called_once_with(build=True, enable_gui=True, pull=False)
+
+            m_up.reset_mock()
+            self.assertEqual(devbox.main(["up", "--pull"]), 0)
+            m_up.assert_called_once_with(build=False, enable_gui=True, pull=True)
 
             self.assertEqual(devbox.main(["shell"]), 0)
             m_shell.assert_called_once_with(no_tmux=False, enable_gui=True)
@@ -108,6 +112,36 @@ class TestDevbox(unittest.TestCase):
         ):
             self.assertEqual(devbox.cmd_up(build=True), 1)
             m_run.assert_not_called()
+
+    def test_up_pulls_when_missing_and_falls_back_to_build(self) -> None:
+        with (
+            mock.patch.object(devbox, "detect_host_os", return_value="linux"),
+            mock.patch.object(devbox, "ensure_docker_daemon", return_value=True),
+            mock.patch.object(devbox, "write_override_file", return_value=devbox.OVERRIDE_FILE),
+            mock.patch.object(devbox, "has_local_image", return_value=False),
+            mock.patch.object(devbox, "try_pull_image", return_value=False) as m_pull,
+            mock.patch.object(devbox, "compose_base_cmd", return_value=["docker", "compose"]),
+            mock.patch.object(devbox, "run_checked", return_value=0) as m_run,
+        ):
+            self.assertEqual(devbox.cmd_up(build=False, enable_gui=False), 0)
+            m_pull.assert_called_once()
+            called_cmd = m_run.call_args.args[0]
+            self.assertIn("--build", called_cmd)
+
+    def test_up_skips_build_when_pull_succeeds(self) -> None:
+        with (
+            mock.patch.object(devbox, "detect_host_os", return_value="linux"),
+            mock.patch.object(devbox, "ensure_docker_daemon", return_value=True),
+            mock.patch.object(devbox, "write_override_file", return_value=devbox.OVERRIDE_FILE),
+            mock.patch.object(devbox, "has_local_image", return_value=False),
+            mock.patch.object(devbox, "try_pull_image", return_value=True) as m_pull,
+            mock.patch.object(devbox, "compose_base_cmd", return_value=["docker", "compose"]),
+            mock.patch.object(devbox, "run_checked", return_value=0) as m_run,
+        ):
+            self.assertEqual(devbox.cmd_up(build=False, enable_gui=False), 0)
+            m_pull.assert_called_once()
+            called_cmd = m_run.call_args.args[0]
+            self.assertNotIn("--build", called_cmd)
 
 
 if __name__ == "__main__":

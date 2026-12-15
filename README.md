@@ -21,7 +21,8 @@ flowchart LR
 
 ### Pourquoi cette architecture ?
 
-- **Compilation rapide sur macOS & Windows** : `./src` reste monté depuis l'hôte (édition directe dans VS Code / Cursor), tandis que `build/`, `install/` et `log/` résident dans des volumes Docker natifs (`colcon_build`, `colcon_install`, `colcon_log`) pour éviter la lenteur des entrées/sorties disque hôte ↔ conteneur.
+- **Exécution native multi-architecture (`amd64` / `arm64`)** : basée sur `ros:jazzy-ros-base`, l'image tourne nativement sur Apple Silicon (`linux/arm64`) sans émulation Rosetta comme sur PC (`linux/amd64`), avec une image pré-construite publiée sur `ghcr.io/leoam24/ros2-devbox:jazzy`.
+- **Compilation rapide sur macOS & Windows** : `./src` reste monté depuis l'hôte (édition directe dans VS Code / Cursor), tandis que `build/`, `install/`, `log/` et `.ccache` résident dans des volumes Docker natifs (`colcon_build`, `colcon_install`, `colcon_log`, `ccache_cache`), avec `compile_commands.json` activé par défaut via `colcon`.
 - **Zéro conflit de permissions** : `docker/entrypoint.sh` aligne l'UID/GID de l'utilisateur `dev` sur celui de votre session hôte et source automatiquement `/opt/ros/jazzy/setup.bash` et `/home/dev/colcon_ws/install/setup.bash`.
 - **DDS fiable** : `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp` avec [config/cyclonedds.xml](config/cyclonedds.xml) préconfiguré.
 
@@ -32,7 +33,7 @@ flowchart LR
 ```bash
 git clone git@github.com:Leoam24/ros2-devbox.git
 cd ros2-devbox
-./devbox.py up --build
+./devbox.py up
 ./devbox.py shell
 ```
 
@@ -47,7 +48,7 @@ cd ros2-devbox
 
 | Commande | Action |
 | --- | --- |
-| `./devbox.py up [--build] [--no-gui]` | Détecte l'OS, génère `.devbox/compose.override.yml`, construit l'image si besoin et démarre le conteneur en arrière-plan. |
+| `./devbox.py up [--build] [--pull] [--no-gui]` | Détecte l'OS, génère `.devbox/compose.override.yml`, télécharge l'image multi-arch GHCR (ou construit en local en repli) et démarre le conteneur. |
 | `./devbox.py shell [--no-tmux]` | Ouvre une session `tmux` à 3 panneaux (**Build**, **Simulation Gazebo**, **Nodes ROS 2**). |
 | `./devbox.py build [args...]` | Exécute `colcon build --symlink-install` dans `/home/dev/colcon_ws` (transmet aussi vos flags, ex. `--packages-select my_pkg`). |
 | `./devbox.py clean [-y]` | Supprime les volumes `build/`, `install/` et `log/` pour repartir sur une compilation propre (ne touche jamais à `./src`). |
@@ -104,9 +105,11 @@ ros2-devbox/
 
 ---
 
-## Note sur l'architecture Docker (`amd64` / `arm64`)
+## Architecture Docker multi-plateforme (`linux/amd64` + `linux/arm64`)
 
-L'image officielle `osrf/ros:jazzy-desktop-full` est publiée sur Docker Hub en `linux/amd64` (elle s'exécute via Rosetta sur Apple Silicon). Si vous souhaitez construire une image **100 % native `linux/arm64` + `linux/amd64`**, remplacez la base dans [docker/Dockerfile](docker/Dockerfile) par `ros:jazzy-ros-base` (image officielle multi-architecture) et installez `ros-jazzy-desktop-full` dans la couche `apt-get`.
+[docker/Dockerfile](docker/Dockerfile) est basé sur l'image officielle multi-architecture `ros:jazzy-ros-base` avec `ros-jazzy-desktop-full`, MoveIt 2, `ros2_control`, `ros_gz`, `ccache` et les réglages `colcon` (`--symlink-install` + `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`).
+
+À chaque push sur `main`, la CI GitHub Actions compile et publie automatiquement l'image multi-architecture `ghcr.io/leoam24/ros2-devbox:jazzy` (`linux/amd64` + `linux/arm64`). `./devbox.py up` télécharge cette image en quelques secondes si elle est disponible, ou bascule automatiquement sur un build local sinon.
 
 ---
 
