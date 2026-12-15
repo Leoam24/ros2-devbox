@@ -18,6 +18,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ros-jazzy-ros-gz \
     ros-jazzy-rmw-cyclonedds-cpp \
     ccache \
+    xvfb \
+    x11vnc \
+    novnc \
+    websockify \
+    openbox \
     tmux \
     vim \
     git \

@@ -78,14 +78,14 @@ class TestDevbox(unittest.TestCase):
             mock.patch.object(devbox, "cmd_down", return_value=0) as m_down,
         ):
             self.assertEqual(devbox.main(["up", "--build"]), 0)
-            m_up.assert_called_once_with(build=True, enable_gui=True, pull=False)
+            m_up.assert_called_once_with(build=True, enable_gui=True, pull=False, enable_vnc=False)
 
             m_up.reset_mock()
-            self.assertEqual(devbox.main(["up", "--pull"]), 0)
-            m_up.assert_called_once_with(build=False, enable_gui=True, pull=True)
+            self.assertEqual(devbox.main(["up", "--pull", "--vnc"]), 0)
+            m_up.assert_called_once_with(build=False, enable_gui=True, pull=True, enable_vnc=True)
 
             self.assertEqual(devbox.main(["shell"]), 0)
-            m_shell.assert_called_once_with(no_tmux=False, enable_gui=True)
+            m_shell.assert_called_once_with(no_tmux=False, enable_gui=True, enable_vnc=False)
 
             self.assertEqual(devbox.main(["build", "--packages-select", "my_pkg"]), 0)
             m_build.assert_called_once_with(colcon_args=["--packages-select", "my_pkg"])
@@ -142,6 +142,22 @@ class TestDevbox(unittest.TestCase):
             m_pull.assert_called_once()
             called_cmd = m_run.call_args.args[0]
             self.assertNotIn("--build", called_cmd)
+
+    def test_override_vnc_macos(self) -> None:
+        with mock.patch.object(devbox, "prepare_macos_gui") as m_mac_gui:
+            cfg = devbox.build_override_config("macos", enable_gui=True, enable_vnc=True)
+            m_mac_gui.assert_not_called()
+            self.assertIn("ENABLE_VNC=1", cfg)
+            self.assertIn("DISPLAY=:99", cfg)
+            self.assertIn("127.0.0.1:6080:6080", cfg)
+            self.assertIn("VNC_BIND_ADDR=0.0.0.0", cfg)
+
+    def test_override_vnc_linux(self) -> None:
+        cfg = devbox.build_override_config("linux", enable_gui=True, enable_vnc=True)
+        self.assertIn("network_mode: host", cfg)
+        self.assertIn("ENABLE_VNC=1", cfg)
+        self.assertIn("VNC_BIND_ADDR=127.0.0.1", cfg)
+        self.assertNotIn("ports:", cfg)
 
 
 if __name__ == "__main__":

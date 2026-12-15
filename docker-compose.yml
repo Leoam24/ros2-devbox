@@ -8,6 +8,7 @@ services:
         USER_GID: ${USER_GID:-1000}
     image: ${DEVBOX_IMAGE:-ghcr.io/leoam24/ros2-devbox:jazzy}
     container_name: ros2-devbox
+    init: true
     stdin_open: true
     tty: true
     environment:

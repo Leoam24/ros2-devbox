@@ -72,10 +72,39 @@ if [ "$#" -eq 0 ]; then
     set -- bash
 fi
 
+start_vnc_stack() {
+    local disp="${DISPLAY:-:99}"
+    local disp_num="${disp#:}"
+    disp_num="${disp_num%%.*}"
+    local res="${VNC_RESOLUTION:-1920x1080x24}"
+    local bind_addr="${VNC_BIND_ADDR:-0.0.0.0}"
+
+    if [ ! -S "/tmp/.X11-unix/X${disp_num}" ]; then
+        Xvfb "${disp}" -screen 0 "${res}" -ac +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
+        for _ in $(seq 1 30); do
+            [ -S "/tmp/.X11-unix/X${disp_num}" ] && break
+            sleep 0.1
+        done
+        DISPLAY="${disp}" openbox >/tmp/openbox.log 2>&1 &
+        x11vnc -display "${disp}" -forever -shared -nopw -rfbport 5900 -listen 127.0.0.1 -quiet -bg >/tmp/x11vnc.log 2>&1
+        websockify --web /usr/share/novnc "${bind_addr}:6080" 127.0.0.1:5900 >/tmp/novnc.log 2>&1 &
+    fi
+}
+
 if [ "$(id -u)" -eq 0 ]; then
     export HOME="${USER_HOME}"
     export USER="${USERNAME}"
+    if [ "${ENABLE_VNC:-0}" = "1" ] && [ "$1" = "sleep" ]; then
+        mkdir -p /tmp/.X11-unix
+        chmod 1777 /tmp/.X11-unix
+        export DISPLAY="${DISPLAY:-:99}"
+        gosu "${USERNAME}" bash -c "$(declare -f start_vnc_stack); DISPLAY='${DISPLAY}' VNC_RESOLUTION='${VNC_RESOLUTION:-1920x1080x24}' VNC_BIND_ADDR='${VNC_BIND_ADDR:-0.0.0.0}' start_vnc_stack"
+    fi
     exec gosu "${USERNAME}" "$@"
 else
+    if [ "${ENABLE_VNC:-0}" = "1" ] && [ "$1" = "sleep" ]; then
+        export DISPLAY="${DISPLAY:-:99}"
+        start_vnc_stack
+    fi
     exec "$@"
 fi

@@ -48,8 +48,8 @@ cd ros2-devbox
 
 | Commande | Action |
 | --- | --- |
-| `./devbox.py up [--build] [--pull] [--no-gui]` | Détecte l'OS, génère `.devbox/compose.override.yml`, télécharge l'image multi-arch GHCR (ou construit en local en repli) et démarre le conteneur. |
-| `./devbox.py shell [--no-tmux]` | Ouvre une session `tmux` à 3 panneaux (**Build**, **Simulation Gazebo**, **Nodes ROS 2**). |
+| `./devbox.py up [--build] [--pull] [--vnc \| --no-gui]` | Détecte l'OS, génère `.devbox/compose.override.yml`, télécharge l'image multi-arch GHCR (ou construit en local en repli) et démarre le conteneur (`--vnc` lance noVNC sur `http://localhost:6080`). |
+| `./devbox.py shell [--no-tmux] [--vnc \| --no-gui]` | Ouvre une session `tmux` à 3 panneaux (**Build**, **Simulation Gazebo**, **Nodes ROS 2**). |
 | `./devbox.py build [args...]` | Exécute `colcon build --symlink-install` dans `/home/dev/colcon_ws` (transmet aussi vos flags, ex. `--packages-select my_pkg`). |
 | `./devbox.py clean [-y]` | Supprime les volumes `build/`, `install/` et `log/` pour repartir sur une compilation propre (ne touche jamais à `./src`). |
 | `./devbox.py down` | Arrête proprement le conteneur tout en conservant le cache de compilation dans les volumes Docker. |
@@ -65,6 +65,16 @@ cd ros2-devbox
 | **Windows 11 (WSL2)** | `--network host` | Montage natif `/mnt/wslg` (Wayland + X11) + `/dev/dxg` | Docker Desktop (backend WSL2) ; exécuter `devbox.py` depuis Ubuntu WSL2 |
 
 Pour un usage terminal uniquement (sans serveur X), passez `--no-gui` à `up` ou `shell`.
+
+### Mode navigateur sans serveur X (`--vnc` / noVNC)
+Recommandé sur macOS pour **Gazebo Harmonic** et **RViz2** (évite XQuartz et les erreurs GLX réseau) :
+
+```bash
+./devbox.py up --vnc
+./devbox.py shell
+```
+
+Ouvrez ensuite dans votre navigateur : `http://localhost:6080/vnc.html?autoconnect=1&resize=remote`.
 
 ---
 

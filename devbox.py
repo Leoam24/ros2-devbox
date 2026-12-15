@@ -170,7 +170,11 @@ def prepare_wsl2_gui() -> dict[str, str]:
     return env_vars
 
 
-def build_override_config(host_os: str, enable_gui: bool = True) -> str:
+def build_override_config(
+    host_os: str,
+    enable_gui: bool = True,
+    enable_vnc: bool = False,
+) -> str:
     """Generate the OS-specific docker-compose override YAML content."""
     env_lines: list[str] = []
     volume_lines: list[str] = []
@@ -178,7 +182,26 @@ def build_override_config(host_os: str, enable_gui: bool = True) -> str:
     port_lines: list[str] = []
     extra_lines: list[str] = []
 
-    if host_os == "linux":
+    if enable_vnc:
+        env_lines.extend(
+            [
+                '      - "ENABLE_VNC=1"',
+                '      - "DISPLAY=:99"',
+                '      - "VNC_RESOLUTION=1920x1080x24"',
+                '      - "LIBGL_ALWAYS_SOFTWARE=1"',
+            ]
+        )
+        if host_os in {"linux", "wsl2"}:
+            extra_lines.append("    network_mode: host")
+            env_lines.append('      - "VNC_BIND_ADDR=127.0.0.1"')
+        else:
+            extra_lines.append("    extra_hosts:")
+            extra_lines.append('      - "host.docker.internal:host-gateway"')
+            env_lines.append('      - "VNC_BIND_ADDR=0.0.0.0"')
+            port_lines.append('      - "7400-7419:7400-7419/udp"')
+            port_lines.append('      - "127.0.0.1:6080:6080"')
+
+    elif host_os == "linux":
         extra_lines.append("    network_mode: host")
         if enable_gui:
             gui_env = prepare_linux_gui()
@@ -243,10 +266,18 @@ def build_override_config(host_os: str, enable_gui: bool = True) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_override_file(host_os: str, enable_gui: bool = True) -> Path:
+def write_override_file(
+    host_os: str,
+    enable_gui: bool = True,
+    enable_vnc: bool = False,
+) -> Path:
     """Write the generated compose override file under .devbox/."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    content = build_override_config(host_os=host_os, enable_gui=enable_gui)
+    content = build_override_config(
+        host_os=host_os,
+        enable_gui=enable_gui,
+        enable_vnc=enable_vnc,
+    )
     OVERRIDE_FILE.write_text(content, encoding="utf-8")
     return OVERRIDE_FILE
 
@@ -312,12 +343,12 @@ def ensure_docker_daemon(host_os: str) -> bool:
     return False
 
 
-def ensure_running(enable_gui: bool = True) -> bool:
+def ensure_running(enable_gui: bool = True, enable_vnc: bool = False) -> bool:
     """Start the container if it is not already running; return True when ready."""
     if is_container_running():
         return True
     print("Container is not running. Starting ros2-devbox...")
-    return cmd_up(build=False, enable_gui=enable_gui) == 0
+    return cmd_up(build=False, enable_gui=enable_gui, enable_vnc=enable_vnc) == 0
 
 
 def run_checked(cmd: list[str], env: dict[str, str] | None = None) -> int:
@@ -354,14 +385,24 @@ def try_pull_image(image: str) -> bool:
     return res.returncode == 0
 
 
-def cmd_up(build: bool = False, enable_gui: bool = True, pull: bool = False) -> int:
+def cmd_up(
+    build: bool = False,
+    enable_gui: bool = True,
+    pull: bool = False,
+    enable_vnc: bool = False,
+) -> int:
     """Pull/build (if needed) and start the devbox container in the background."""
     host_os = detect_host_os()
     if not ensure_docker_daemon(host_os):
         return 1
     (PROJECT_ROOT / "src").mkdir(parents=True, exist_ok=True)
-    override_path = write_override_file(host_os=host_os, enable_gui=enable_gui)
-    print(f"[devbox] Detected host OS: {host_os} (GUI={'on' if enable_gui else 'off'})")
+    override_path = write_override_file(
+        host_os=host_os,
+        enable_gui=enable_gui,
+        enable_vnc=enable_vnc,
+    )
+    gui_mode = "vnc" if enable_vnc else ("on" if enable_gui else "off")
+    print(f"[devbox] Detected host OS: {host_os} (GUI={gui_mode})")
 
     image = target_image()
     if pull:
@@ -378,12 +419,19 @@ def cmd_up(build: bool = False, enable_gui: bool = True, pull: bool = False) -> 
     cmd = compose_base_cmd(override_path) + ["up", "-d"]
     if build:
         cmd.append("--build")
-    return run_checked(cmd, env=compose_env())
+    rc = run_checked(cmd, env=compose_env())
+    if rc == 0 and enable_vnc:
+        print("[devbox] noVNC desktop ready: http://localhost:6080/vnc.html?autoconnect=1&resize=remote")
+    return rc
 
 
-def cmd_shell(no_tmux: bool = False, enable_gui: bool = True) -> int:
+def cmd_shell(
+    no_tmux: bool = False,
+    enable_gui: bool = True,
+    enable_vnc: bool = False,
+) -> int:
     """Open an interactive tmux workspace (or plain bash) inside the container."""
-    if not ensure_running(enable_gui=enable_gui):
+    if not ensure_running(enable_gui=enable_gui, enable_vnc=enable_vnc):
         return 1
     override_path = OVERRIDE_FILE if OVERRIDE_FILE.exists() else None
 
@@ -485,11 +533,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_up = subparsers.add_parser("up", help="Pull/build (if needed) and start the container.")
     p_up.add_argument("--build", action="store_true", help="Force local rebuild of the Docker image.")
     p_up.add_argument("--pull", action="store_true", help="Pull the latest pre-built multi-arch image.")
-    p_up.add_argument("--no-gui", action="store_true", help="Disable GUI forwarding setup.")
+    p_up_gui = p_up.add_mutually_exclusive_group()
+    p_up_gui.add_argument("--no-gui", action="store_true", help="Disable GUI forwarding setup.")
+    p_up_gui.add_argument("--vnc", action="store_true", help="Expose GUI via built-in noVNC in browser (port 6080).")
 
     p_shell = subparsers.add_parser("shell", help="Open an interactive tmux session in the container.")
     p_shell.add_argument("--no-tmux", action="store_true", help="Open a plain bash shell instead of tmux.")
-    p_shell.add_argument("--no-gui", action="store_true", help="Disable GUI forwarding if auto-starting.")
+    p_shell_gui = p_shell.add_mutually_exclusive_group()
+    p_shell_gui.add_argument("--no-gui", action="store_true", help="Disable GUI forwarding if auto-starting.")
+    p_shell_gui.add_argument("--vnc", action="store_true", help="Auto-start with noVNC if container is stopped.")
 
     p_build = subparsers.add_parser(
         "build",
@@ -520,9 +572,18 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"unrecognized arguments: {' '.join(unknown)}")
 
     if args.command == "up":
-        return cmd_up(build=args.build, enable_gui=not args.no_gui, pull=args.pull)
+        return cmd_up(
+            build=args.build,
+            enable_gui=not args.no_gui,
+            pull=args.pull,
+            enable_vnc=args.vnc,
+        )
     if args.command == "shell":
-        return cmd_shell(no_tmux=args.no_tmux, enable_gui=not args.no_gui)
+        return cmd_shell(
+            no_tmux=args.no_tmux,
+            enable_gui=not args.no_gui,
+            enable_vnc=args.vnc,
+        )
     if args.command == "build":
         extra_args = [a for a in (unknown + args.colcon_args) if a != "--"]
         return cmd_build(colcon_args=extra_args)
